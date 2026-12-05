@@ -51,8 +51,10 @@ input,textarea{font-size:16px;line-height:1.5;font-family:inherit;color:var(--in
 <style>
 .hero{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:620px;margin:0 auto 18px}
 .stage{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:end}
-.girl{width:132px;height:190px;object-fit:contain;object-position:bottom;filter:drop-shadow(0 8px 10px light-dark(rgba(80,110,170,.25),rgba(0,0,0,.5)));transition:transform .3s}
-.girl.bounce{animation:bob .6s ease}
+.gbox{position:relative;width:126px;height:190px;justify-self:center;cursor:pointer;transition:transform .3s}
+.gbox.bounce{animation:bob .6s ease}
+.girl{display:block;width:100%;height:100%;filter:drop-shadow(0 8px 10px light-dark(rgba(80,110,170,.25),rgba(0,0,0,.5)))}
+.sign{position:absolute;left:27%;top:65.6%;width:43.5%;height:9.8%;display:grid;place-items:center;font-family:'Noto Serif SC','Songti SC',serif;font-weight:700;color:#5e3a1c;white-space:nowrap;pointer-events:none;transform:rotate(-1.5deg);text-shadow:0 1px 0 rgba(255,236,200,.6)}
 @keyframes bob{0%,100%{transform:translateY(0)}40%{transform:translateY(-10px)}}
 .bubble{position:relative;background:light-dark(#fff,#1a2a55);border:1px solid var(--line);border-radius:18px;padding:14px 16px;font-size:16px;margin-bottom:40px}
 .bubble::after{content:"";position:absolute;left:-9px;bottom:22px;width:16px;height:16px;background:inherit;border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
@@ -81,7 +83,7 @@ input,textarea{font-size:16px;line-height:1.5;font-family:inherit;color:var(--in
 <section class="hero">
   <div class="card">
     <div class="stage">
-      <img id="girl" class="girl" src="girl_empty.png" alt="看板娘">
+      <div class="gbox" id="gbox" role="button" tabindex="0" aria-label="戳一下看板娘"><img id="girl" class="girl" src="girl_empty.png" alt="看板娘"><span class="sign" id="sign"></span></div>
       <div class="bubble" aria-live="polite"><span class="who" id="girl-name">小芽</span><span id="say">……</span></div>
     </div>
     <div id="leash-banner" class="banner hidden"><span id="leash-text"></span><button id="btn-back">我回来了</button></div>
@@ -270,7 +272,15 @@ const L={
  stuck:['卡住很正常。写下来，拿去问 AI，最多磕 15 分钟就换方法。']
 };
 const IMG={idle:'empty',focus:'in_progress',done:'done',stuck:'stuck'};
-function say(text,mood){$('say').textContent=text;const g=$('girl');const src=`girl_${IMG[mood]||'empty'}.png`;if(!g.src.endsWith(src))g.src=src;g.classList.remove('bounce');void g.offsetWidth;g.classList.add('bounce')}
+const SIGNS=['看着你','等你哦','冲一轮','别刷啦','我在呢','25分钟','学起来','你可以'];
+function signFor(){const h=new Date().getHours();const d=today();const g=S.settings.goal;
+  if(h<5)return'快睡觉';if(d.study===0&&h>=5&&h<10)return'早安!';
+  if(d.study>0&&d.study<g)return`差${g-d.study}分`;return pick(SIGNS)}
+function say(text,mood,sign){$('say').textContent=text;const g=$('girl');const m=IMG[mood]||'empty';const src=`girl_${m}.png`;if(!g.src.endsWith(src))g.src=src;
+  const sg=$('sign');if(m==='empty'){const t=sign||signFor();sg.textContent=t;sg.style.fontSize=(t.length<=3?13:t.length===4?11.5:10)+'px';sg.hidden=false}else sg.hidden=true;
+  const b=$('gbox');b.classList.remove('bounce');void b.offsetWidth;b.classList.add('bounce')}
+const POKE=[['戳我干嘛，去学习！','干嘛啦'],['嘿嘿，被你发现我在偷看了。','嘿嘿'],['再戳也不能代替学习哦。','去学习'],['我好看还是视频好看？先别回答，去学。','选我!'],['摸鱼被我抓到了吧？开一轮！','抓到了'],['我会一直举着牌子等你的。','等你哦']];
+function poke(){if(S.run)return;const [t,sg]=pick(POKE);say(t,'idle',sg)}
 
 /* ---------- 声音 ---------- */
 let ac=null;
@@ -295,9 +305,9 @@ function finishFocus(early){const r=S.run;if(!r||r.kind!=='focus')return;
   render()}
 function startLeash(min){S.run={kind:'leash',min,start:Date.now(),end:Date.now()+min*6e4};save();say(pick(L.leash).replace('{m}',min),'stuck');render()}
 function endLeash(){const r=S.run;if(!r)return;const m=Math.max(1,Math.round((Date.now()-r.start)/6e4));S.run=null;addVideo(m,true);
-  const over=m-r.min;say(over>2?pick(L.over).replace('{m}',over):pick(L.back),over>2?'stuck':'idle');render()}
+  const over=m-r.min;say(over>2?pick(L.over).replace('{m}',over):pick(L.back),over>2?'stuck':'idle','欢迎回');render()}
 function addVideo(m,silent){const d=today();d.video+=m;save();if(silent)return;
-  const t=fmtMin(m);say(pick(m<=20?L.logS:m<60?L.logM:L.logL).replace('{t}',t),m<60?'idle':'stuck');render()}
+  const t=fmtMin(m);say(pick(m<=20?L.logS:m<60?L.logM:L.logL).replace('{t}',t),m<60?'idle':'stuck',m<=20?'收手!':'学一轮');render()}
 
 /* 离开检测：专注中切走 = 被看见 */
 function onHide(){if(S.run&&S.run.kind==='focus'&&!S.run.leftAt){S.run.leftAt=Date.now();save()}}
@@ -401,7 +411,11 @@ function render(){const st=S.settings;const d=today();
   if(showT)$('tmr-saved').textContent=(tm.for===dk()?'今天第一件事：':'明天第一件事：')+tm.text;
   tick()}
 
-function tick(){const r=S.run;const arc=$('arc');const C=326.7;
+let lastTick=Date.now();
+function tick(){const r=S.run;const arc=$('arc');const C=326.7;const now=Date.now();
+  /* 保险：有些手机切走时不发 visibilitychange，但页面会被冻结，计时器停摆——回来发现停了 15 秒以上，也算离开 */
+  if(r&&r.kind==='focus'&&!r.leftAt&&!r.pendingAway&&now-lastTick>15e3){r.leftAt=lastTick;lastTick=now;onShow();return}
+  lastTick=now;
   if(r&&r.kind==='focus'){const left=Math.max(0,r.end-Date.now());$('clock').textContent=`${pad(Math.floor(left/6e4))}:${pad(Math.floor(left%6e4/1e3))}`;
     arc.style.stroke='var(--cy)';arc.style.opacity=1;arc.style.strokeDashoffset=C*(1-left/(r.min*6e4));
     if(left<=0&&!document.hidden&&!r.pendingAway&&!r.leftAt)finishFocus(false)}
@@ -413,7 +427,7 @@ function tick(){const r=S.run;const arc=$('arc');const C=326.7;
 function greet(){const d=today();const tm=S.tomorrow;const r=S.run;
   if(r&&r.kind==='focus')return say(pick(L.focus),'focus');
   if(r&&r.kind==='leash')return say(Date.now()>r.end?'时间到了！说好的 15 分钟呢？':'放风中……到点就回来。','stuck');
-  if(tm&&tm.for===dk()&&d.study===0)return say(`昨晚的你说，今天第一件事是：「${tm.text}」。去吧！`,'idle');
+  if(tm&&tm.for===dk()&&d.study===0)return say(`昨晚的你说，今天第一件事是：「${tm.text}」。去吧！`,'idle','第一件');
   const y=S.days[dk(new Date(Date.now()-DAY))];
   if(d.study===0&&y&&y.video>y.study&&y.video>=60)return say(`昨天刷了 ${fmtMin(y.video)}。今天是新的一天，从一轮 25 分钟开始。`,'stuck');
   say(pick(d.study>=30?L.idleGood:L.idle),d.study>=S.settings.goal?'done':'idle')}
@@ -424,7 +438,7 @@ $('durs').onclick=e=>{const b=e.target.closest('[data-d]');if(b){S.settings.dur=
 $('btn-start').onclick=()=>startFocus(S.settings.dur,S.settings.sub);
 $('btn-stop').onclick=stopSheet;$('btn-stuck').onclick=stuckSheet;
 $('btn-urge').onclick=()=>{if(S.run?.kind==='leash')return;urge()};
-$('btn-log').onclick=logSheet;$('btn-back').onclick=endLeash;
+$('btn-log').onclick=logSheet;$('gbox').onclick=poke;$('gbox').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();poke()}};$('btn-back').onclick=endLeash;
 $('btn-tmr').onclick=()=>{const v=$('tmr-in').value.trim();if(!v)return;const t=new Date();const h=t.getHours();
   const f=h<5?dk():dk(new Date(t.getFullYear(),t.getMonth(),t.getDate()+1));S.tomorrow={text:v,for:f};$('tmr-in').value='';save();render();say('收到。明天我一定提醒你。早点睡！','done')};
 
