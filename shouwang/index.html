@@ -401,7 +401,11 @@ function render(){const st=S.settings;const d=today();
   if(showT)$('tmr-saved').textContent=(tm.for===dk()?'今天第一件事：':'明天第一件事：')+tm.text;
   tick()}
 
-function tick(){const r=S.run;const arc=$('arc');const C=326.7;
+let lastTick=Date.now();
+function tick(){const r=S.run;const arc=$('arc');const C=326.7;const now=Date.now();
+  /* 保险：有些手机切走时不发 visibilitychange，但页面会被冻结，计时器停摆——回来发现停了 15 秒以上，也算离开 */
+  if(r&&r.kind==='focus'&&!r.leftAt&&!r.pendingAway&&now-lastTick>15e3){r.leftAt=lastTick;lastTick=now;onShow();return}
+  lastTick=now;
   if(r&&r.kind==='focus'){const left=Math.max(0,r.end-Date.now());$('clock').textContent=`${pad(Math.floor(left/6e4))}:${pad(Math.floor(left%6e4/1e3))}`;
     arc.style.stroke='var(--cy)';arc.style.opacity=1;arc.style.strokeDashoffset=C*(1-left/(r.min*6e4));
     if(left<=0&&!document.hidden&&!r.pendingAway&&!r.leftAt)finishFocus(false)}
