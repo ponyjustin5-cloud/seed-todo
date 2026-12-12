@@ -137,7 +137,31 @@ input,textarea{font-size:16px;line-height:1.5;font-family:inherit;color:var(--in
 .link{color:var(--cy);font-weight:500;min-height:40px}
 .notes{margin:10px 0 0;padding-left:18px;font-size:14px}
 </style>
+<style>
+.thead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.tprog{font-size:15px;color:var(--mute)}.tprog b{color:var(--cy);font-size:20px}
+.todos{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:6px}
+.todos li{display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;align-items:center;gap:2px;border:1px solid var(--line);border-radius:14px;background:light-dark(rgba(255,255,255,.65),rgba(255,255,255,.04));padding:2px 4px;transition:opacity .3s}
+.todos li.empty{display:block;padding:12px 14px;color:var(--mute);font-size:15px}
+.ck{width:44px;display:grid;place-items:center}
+.ck i{width:22px;height:22px;border-radius:7px;border:2px solid var(--cy);display:grid;place-items:center;color:light-dark(#fff,#06232a);font-style:normal;font-size:14px;font-weight:700}
+.todos li.done{opacity:.6}.todos li.done .ck i{background:var(--cy)}
+.todos li.done .tt{text-decoration:line-through;color:var(--mute)}
+.tt{font-size:16px;padding:8px 2px;overflow-wrap:anywhere}
+.tt small{display:block;font-size:12px;color:var(--lav);text-decoration:none}
+.ib{width:40px;min-height:40px;border-radius:10px;color:var(--mute);font-size:16px}
+.ib.go{color:var(--cy);font-weight:700}
+.todo-add{display:flex;gap:8px;margin-top:12px}
+.todo-add button{flex:none;padding:0 18px;border-radius:12px;background:var(--cy);color:light-dark(#fff,#06232a);font-weight:700}
+</style>
 <main class="grid">
+  <section class="card">
+    <div class="thead"><h2>今天要做的事</h2><span class="tprog num" id="todo-count"></span></div>
+    <div class="mute">写下来，做完就勾掉。点 ▶ 直接为这件事开一轮专注。没做完的明天会自动挪过来。</div>
+    <ul class="todos" id="todos"></ul>
+    <div class="todo-add"><input id="todo-in" maxlength="40" placeholder="加一件事，比如：Java 9.5 作业第一题" enterkeyhint="done"><button id="btn-todo">加</button></div>
+  </section>
+
   <section class="card">
     <h2>诚实账本 · 今天</h2>
     <div class="mute">刷视频也是时间，不记就等于骗自己。</div>
@@ -198,7 +222,7 @@ input,textarea{font-size:16px;line-height:1.5;font-family:inherit;color:var(--in
 </style>
   <section class="card">
     <h2>今晚一句话</h2>
-    <div class="mute">睡前写下明天睁眼第一件事。明天一打开，<span class="gname">小芽</span>会念给你听。</div>
+    <div class="mute">睡前写下明天睁眼第一件事。明天一打开，<span class="gname">小芽</span>会念给你听，它也会排在待办清单第一个。</div>
     <div class="tmr">
       <div id="tmr-saved" class="saved hidden"></div>
       <div class="row"><input id="tmr-in" maxlength="40" placeholder="比如：先把 9.5 作业的第一题写完"><button id="btn-tmr">存</button></div>
@@ -247,7 +271,14 @@ function fresh(){return{v:1,updatedAt:0,
   days:{},run:null,tomorrow:null}}
 let S=fresh();
 try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.v)S=Object.assign(fresh(),r)}catch(e){}
-const today=()=>{const k=dk();return S.days[k]||(S.days[k]={study:0,video:0,bySub:{},stuck:[],sessions:0})};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+/* 新的一天：昨天没做完的事挪过来，昨晚写的"第一件事"放在最上面 */
+const today=()=>{const k=dk();if(S.days[k]){S.days[k].todos||(S.days[k].todos=[]);return S.days[k]}
+  const d={study:0,video:0,bySub:{},stuck:[],sessions:0,todos:[]};
+  const prev=Object.keys(S.days).filter(x=>x<k).sort().pop();
+  if(prev)(S.days[prev].todos||[]).filter(t=>!t.done).forEach(t=>d.todos.push({id:uid(),t:t.t,done:false,carry:(t.carry||0)+1}));
+  if(S.tomorrow&&S.tomorrow.for===k&&!d.todos.some(x=>x.t===S.tomorrow.text))d.todos.unshift({id:uid(),t:S.tomorrow.text,done:false,first:true});
+  return S.days[k]=d};
 
 let dbDoc=null,syncT=null,remoteOK=false;
 function save(){S.updatedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
@@ -275,6 +306,7 @@ const IMG={idle:'empty',focus:'in_progress',done:'done',stuck:'stuck'};
 const SIGNS=['看着你','等你哦','冲一轮','别刷啦','我在呢','25分钟','学起来','你可以'];
 function signFor(){const h=new Date().getHours();const d=today();const g=S.settings.goal;
   if(h<5)return'快睡觉';if(d.study===0&&h>=5&&h<10)return'早安!';
+  const left=(d.todos||[]).filter(t=>!t.done).length;if(left&&Math.random()<.5)return`还剩${left}件`;
   if(d.study>0&&d.study<g)return`差${g-d.study}分`;return pick(SIGNS)}
 function say(text,mood,sign){$('say').textContent=text;const g=$('girl');const m=IMG[mood]||'empty';const src=`girl_${m}.png`;if(!g.src.endsWith(src))g.src=src;
   const sg=$('sign');if(m==='empty'){const t=sign||signFor();sg.textContent=t;sg.style.fontSize=(t.length<=3?13:t.length===4?11.5:10)+'px';sg.hidden=false}else sg.hidden=true;
@@ -293,15 +325,15 @@ function shut(){$('modal').classList.add('hidden');$('sheet').innerHTML='';stopU
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal'&&!S.run?.pendingAway)shut()});
 
 /* ---------- 专注 ---------- */
-function startFocus(min,sub){unlockAudio();const now=Date.now();
-  S.run={kind:'focus',sub:sub||S.settings.sub,min,start:now,end:now+min*6e4,admitted:0};save();say(pick(L.focus),'focus');render()}
+function startFocus(min,sub,task){unlockAudio();const now=Date.now();
+  S.run={kind:'focus',sub:sub||S.settings.sub,task:task||'',min,start:now,end:now+min*6e4,admitted:0};save();say(pick(L.focus),'focus');render()}
 function finishFocus(early){const r=S.run;if(!r||r.kind!=='focus')return;
   const span=Math.min(Date.now(),r.end)-r.start;const m=Math.max(0,Math.floor((span-r.admitted)/6e4));
   S.run=null;
   if(m>0){const d=today();d.study+=m;d.bySub[r.sub]=(d.bySub[r.sub]||0)+m;d.sessions++}
   save();
   if(early&&m<5)say(m>0?`只记了 ${m} 分钟。没关系，下一轮坐满。`:'这轮不算啦。喘口气，再来。','stuck');
-  else{say(pick(L.done).replace('{m}',m),'done');if(!early)chime()}
+  else{say(r.task&&!early?`「${r.task}」这一轮做完了！整件都搞定的话，记得去清单里勾掉。`:pick(L.done).replace('{m}',m),'done');if(!early)chime()}
   render()}
 function startLeash(min){S.run={kind:'leash',min,start:Date.now(),end:Date.now()+min*6e4};save();say(pick(L.leash).replace('{m}',min),'stuck');render()}
 function endLeash(){const r=S.run;if(!r)return;const m=Math.max(1,Math.round((Date.now()-r.start)/6e4));S.run=null;addVideo(m,true);
@@ -385,7 +417,8 @@ function render(){const st=S.settings;const d=today();
   const r=S.run;const foc=r&&r.kind==='focus';
   $('setup').classList.toggle('hidden',!!foc);$('running').classList.toggle('hidden',!foc);
   $('leash-banner').classList.toggle('hidden',!(r&&r.kind==='leash'));
-  if(foc)$('run-sub').textContent=`正在学：${r.sub} · ${r.min} 分钟一轮`;
+  if(foc)$('run-sub').textContent=r.task?`正在做：${r.task} · ${r.min} 分钟一轮`:`正在学：${r.sub} · ${r.min} 分钟一轮`;
+  renderTodos();
   $('clock-sub').textContent=`今天已专注 ${fmtMin(d.study)}`;
   /* 账本 */
   const mx=Math.max(st.goal,d.study,d.video,1);
@@ -412,6 +445,20 @@ function render(){const st=S.settings;const d=today();
   tick()}
 
 let lastTick=Date.now();
+function renderTodos(){const ts=today().todos;const n=ts.filter(t=>t.done).length;
+  $('todo-count').innerHTML=ts.length?`<b>${n}</b> / ${ts.length}`:'';
+  $('todos').innerHTML=ts.length?ts.map(t=>`<li class="${t.done?'done':''}" data-id="${esc(t.id)}"><button class="ck" data-a="ck" aria-label="${t.done?'取消完成':'完成'}"><i>${t.done?'✓':''}</i></button><span class="tt">${esc(t.t)}${t.first?'<small>昨晚定的第一件事</small>':t.carry?`<small>${t.carry>1?`已经挪了 ${t.carry} 天了，今天解决它？`:'昨天没做完，挪过来了'}</small>`:''}</span>${t.done?'':'<button class="ib go" data-a="go" aria-label="为这件事开一轮专注">▶</button>'}<button class="ib" data-a="del" aria-label="删除">×</button></li>`).join(''):'<li class="empty">还是空的。先写一件最小的事，比如「打开 IDEA，看一眼 9.5 题目」。</li>'}
+const TDONE=['勾掉一件！爽吧？','「{t}」搞定！下一件。','漂亮，清单又短了一点。','做完一件是一件，谁也拿不走。'];
+function addTodo(){const v=$('todo-in').value.trim();if(!v)return;const ts=today().todos;if(ts.length>=30)return say('清单太长啦，先做掉几件再加。','stuck');
+  ts.push({id:uid(),t:v,done:false});$('todo-in').value='';save();render();if(!S.run)say(pick(['写下来就成功一半了。','好，记上了。从最小的那件开始。','记下了，我盯着它。']),'idle')}
+$('btn-todo').onclick=addTodo;$('todo-in').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();addTodo()}};
+$('todos').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const ts=today().todos;const i=ts.findIndex(t=>t.id===b.closest('li').dataset.id);if(i<0)return;const t=ts[i];
+  if(b.dataset.a==='ck'){t.done=!t.done;save();render();if(S.run)return;
+    if(!t.done)return say('又把它捡回来了？行，接着干。','idle');
+    say(ts.every(x=>x.done)?'今天的清单全清空了！今天的你是真的靠谱。':pick(TDONE).replace('{t}',t.t),'done')}
+  else if(b.dataset.a==='go'){if(S.run)return say('先把手上这一轮做完哦。','focus');startFocus(S.settings.dur,S.settings.sub,t.t);window.scrollTo({top:0,behavior:'smooth'})}
+  else{ts.splice(i,1);save();render()}};
+
 function tick(){const r=S.run;const arc=$('arc');const C=326.7;const now=Date.now();
   /* 保险：有些手机切走时不发 visibilitychange，但页面会被冻结，计时器停摆——回来发现停了 15 秒以上，也算离开 */
   if(r&&r.kind==='focus'&&!r.leftAt&&!r.pendingAway&&now-lastTick>15e3){r.leftAt=lastTick;lastTick=now;onShow();return}
@@ -440,7 +487,7 @@ $('btn-stop').onclick=stopSheet;$('btn-stuck').onclick=stuckSheet;
 $('btn-urge').onclick=()=>{if(S.run?.kind==='leash')return;urge()};
 $('btn-log').onclick=logSheet;$('gbox').onclick=poke;$('gbox').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();poke()}};$('btn-back').onclick=endLeash;
 $('btn-tmr').onclick=()=>{const v=$('tmr-in').value.trim();if(!v)return;const t=new Date();const h=t.getHours();
-  const f=h<5?dk():dk(new Date(t.getFullYear(),t.getMonth(),t.getDate()+1));S.tomorrow={text:v,for:f};$('tmr-in').value='';save();render();say('收到。明天我一定提醒你。早点睡！','done')};
+  const f=h<5?dk():dk(new Date(t.getFullYear(),t.getMonth(),t.getDate()+1));S.tomorrow={text:v,for:f};if(f===dk()&&!today().todos.some(x=>x.t===v))today().todos.unshift({id:uid(),t:v,done:false,first:true});$('tmr-in').value='';save();render();say('收到。明天我一定提醒你。早点睡！','done')};
 
 $('btn-edit-pact').onclick=()=>modal(`<h3>五年之约</h3>
   <label class="field">约定开始的日子<input id="p-s" type="date" value="${esc(S.pact.start)}"></label>
@@ -491,7 +538,7 @@ render();greet();
   if(!sample){$('ai-box').classList.add('hidden');return}
   $('btn-ai').onclick=async()=>{const p=$('ai-text');p.classList.remove('hidden');p.textContent='嗯……让我看看。';
     const d=today(),w=lastN(7);
-    const info=`今天日期 ${dk()}，现在 ${new Date().getHours()} 点。今日学习 ${d.study} 分钟（按科目：${JSON.stringify(d.bySub)}），刷视频 ${d.video} 分钟，每日目标 ${S.settings.goal} 分钟，今天卡住的点：${d.stuck.join('；')||'无'}。最近7天每天[学习,视频]分钟：${w.map(x=>`[${x.study},${x.video}]`).join(' ')}。连续达标 ${streak()} 天。他的五年之约：${S.pact.text}。明天第一件事：${S.tomorrow?.text||'未写'}。`;
+    const info=`今天日期 ${dk()}，现在 ${new Date().getHours()} 点。今日学习 ${d.study} 分钟（按科目：${JSON.stringify(d.bySub)}），刷视频 ${d.video} 分钟，每日目标 ${S.settings.goal} 分钟，今天卡住的点：${d.stuck.join('；')||'无'}。最近7天每天[学习,视频]分钟：${w.map(x=>`[${x.study},${x.video}]`).join(' ')}。连续达标 ${streak()} 天。他的五年之约：${S.pact.text}。明天第一件事：${S.tomorrow?.text||'未写'}。今日待办：${d.todos.map(t=>(t.done?'[已完成]':'[未完成]')+t.t).join('；')||'没写'}。`;
     const prompt=`你是「${S.settings.name}」，一个二次元看板娘，负责监督一个19岁、刚到美国读软件工程的大学生学习。他最大的问题是不自觉刷短视频。请根据下面的数据，用中文给他写一段点评。
 要求：2到4句话，不超过100字；语气活泼、可以吐槽、像朋友，但要说真话，做得好就具体夸，做得差就直接点出来；最后给一个现在就能做的具体小行动。不要用心理咨询腔（不要说"接住""陪伴你的情绪""我理解你的感受"这类话），不要用emoji，不要列表。
 数据：${info}`;
